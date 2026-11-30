@@ -167,7 +167,11 @@ def browser_login_status() -> dict:
 def exam_databases() -> dict:
     """列出 etd.xjtlu.edu.cn 上的库：试卷库 EXAMXJTLU、FYP ETDXJTLU、
     授课型硕士论文 ETDXJTLU1、研究型学位论文 ETDXJTLU2。"""
-    return etd.db_list()
+    try:
+        return etd.db_list()
+    except etd.NotLoggedIn as exc:
+        return {"ok": False, "reason": "login_required", "detail": str(exc),
+                "hint": "先 save_exam_session(cookie_string, token, user_id) 或 browser_login"}
 
 
 @mcp.tool()

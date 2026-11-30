@@ -108,6 +108,15 @@ def save_session(cookie_header: str, token: str, user_id: str = "") -> dict:
 
     STATE_DIR.mkdir(parents=True, exist_ok=True)
     payload = {"cookie": jar, "token": token, "user_id": str(user_id or "").strip()}
+    # 先备份旧会话：验证失败要能原样还原，不能把还能用的登录态一起删掉。
+    backup = ETD_SESSION_FILE.read_text("utf-8") if ETD_SESSION_FILE.exists() else None
+
+    def _restore() -> None:
+        if backup is None:
+            ETD_SESSION_FILE.unlink(missing_ok=True)
+        else:
+            ETD_SESSION_FILE.write_text(backup, "utf-8")
+
     ETD_SESSION_FILE.write_text(json.dumps(payload, ensure_ascii=False), "utf-8")
     try:
         os.chmod(ETD_SESSION_FILE, 0o600)
@@ -117,10 +126,14 @@ def save_session(cookie_header: str, token: str, user_id: str = "") -> dict:
     try:
         probe = exam_search("MTH", limit=1)
     except NotLoggedIn as exc:
-        ETD_SESSION_FILE.unlink(missing_ok=True)
+        _restore()
         return {"ok": False, "reason": "login_required", "detail": str(exc),
                 "hint": "cookie 或 token 无效/已过期：重新登录 etd.xjtlu.edu.cn，重新取 localStorage.token 与 XJTLU_UserInfo"}
+    except Exception:
+        _restore()
+        raise
     if not probe.get("ok"):
+        _restore()
         return {"ok": False, "reason": "probe_failed", "detail": probe}
     return {
         "ok": True,
@@ -190,7 +203,7 @@ def _strip(value) -> str:
 def db_list() -> dict:
     r = requests.get(f"{ETD_BASE}/api/v1/Search/DbList", headers={"User-Agent": UA}, timeout=30)
     r.raise_for_status()
-    items = r.json()
+    items = _json(r)
     return {
         "ok": True,
         "databases": [
