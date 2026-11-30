@@ -299,13 +299,27 @@ def ebsco_session_state() -> dict:
 OPENALEX = "https://api.openalex.org/works"
 
 
+def _abstract_from_inverted(inv) -> str | None:
+    """OpenAlex 的摘要是倒排索引 {词: [位置...]}，还原成正常文本。"""
+    if not isinstance(inv, dict) or not inv:
+        return None
+    slots: dict[int, str] = {}
+    for word, positions in inv.items():
+        for pos in positions or []:
+            slots[pos] = word
+    if not slots:
+        return None
+    text = _clean(" ".join(slots[i] for i in sorted(slots)))
+    return text[:1200] or None
+
+
 def _openalex_items(query, limit, year_from, open_access_only):
     params = {
         "search": query,
         "per-page": limit,
         "mailto": "library-mcp@xjtlu.edu.cn",
         "select": "id,doi,title,publication_year,cited_by_count,primary_location,"
-                  "best_oa_location,open_access,authorships,type",
+                  "best_oa_location,open_access,authorships,type,abstract_inverted_index",
     }
     if year_from:
         params["filter"] = f"from_publication_date:{year_from}-01-01"
@@ -330,6 +344,7 @@ def _openalex_items(query, limit, year_from, open_access_only):
             "cited_by": w.get("cited_by_count"),
             "is_oa": (w.get("open_access") or {}).get("is_oa"),
             "oa_pdf": oa.get("pdf_url"), "authors": authors,
+            "abstract": _abstract_from_inverted(w.get("abstract_inverted_index")),
             "library_url": elink(f"https://doi.org/{doi}") if doi else None,
         })
     return items, data.get("meta", {}).get("count")
